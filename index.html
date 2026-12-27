@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Subnet plan checker · M2SP</title>
+<meta name="description" content="Paste the subnets from your router or firewall and see the real ranges, duplicates and overlaps before you commit them. Runs entirely in your browser.">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b1b2b'/%3E%3Ctext x='16' y='22' font-family='Helvetica,Arial' font-size='17' font-weight='700' fill='%23ffffff' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
+<style>
+  :root{
+    --navy:#0b1b2b;
+    --ink:#0e1726;
+    --muted:#5a6b7d;
+    --line:#dbe2ea;
+    --line-soft:#e8edf3;
+    --bg:#f4f6f9;
+    --card:#ffffff;
+    --blue:#1f6feb;
+    --blue-ink:#0a49b3;
+    --warn:#8a4b00;
+    --warn-bg:#fff5e6;
+    --danger:#a11c1c;
+    --danger-bg:#fdeceb;
+    --ok:#0b6b3a;
+    --ok-bg:#e9f7ef;
+    --radius:10px;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    overflow-x:hidden;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:var(--sans);
+    font-size:16px;
+    line-height:1.55;
+    -webkit-text-size-adjust:100%;
+  }
+  a{color:var(--blue-ink)}
+  .topbar{background:var(--navy);color:#fff}
+  .topbar .wrap{
+    max-width:1080px;margin:0 auto;padding:14px 20px;
+    display:flex;align-items:center;justify-content:space-between;gap:16px;
+  }
+  .brand{display:flex;align-items:baseline;gap:10px;text-decoration:none;color:#fff}
+  .brand b{font-size:19px;letter-spacing:.14em;font-weight:800}
+  .brand span{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#9fb3c8}
+  .topbar a.home{color:#cfdce8;font-size:13px;text-decoration:none;border-bottom:1px solid rgba(207,220,232,.35);padding-bottom:1px}
+  .topbar a.home:hover{color:#fff}
+
+  .wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+  header.intro{padding:34px 0 8px}
+  h1{font-size:clamp(26px,4vw,34px);line-height:1.15;margin:0 0 10px;letter-spacing:-.02em}
+  .lede{margin:0;max-width:62ch;color:var(--muted);font-size:16.5px}
+  .privacy{
+    display:inline-flex;align-items:center;gap:8px;margin-top:16px;max-width:100%;
+    background:#fff;border:1px solid var(--line);border-radius:999px;
+    padding:6px 14px;font-size:13px;color:#33475b;
+  }
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);flex:none}
+
+  main{padding:22px 0 56px;display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+  main > section{min-width:0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px;min-width:0}
+  .card h2{font-size:15px;letter-spacing:.04em;text-transform:uppercase;color:#41566b;margin:0 0 4px}
+  .hint{color:var(--muted);font-size:14px;margin:0 0 14px;overflow-wrap:break-word}
+  .hint code{overflow-wrap:anywhere;word-break:break-word}
+  code,textarea,input{font-family:var(--mono)}
+  textarea{
+    width:100%;min-height:186px;resize:vertical;
+    border:1px solid var(--line);border-radius:8px;background:#fbfcfe;
+    padding:12px 14px;font-size:14px;line-height:1.6;color:var(--ink);
+  }
+  textarea:focus,input:focus,button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+  button{
+    font-family:var(--sans);font-size:14.5px;font-weight:600;
+    border-radius:999px;padding:10px 20px;border:1px solid transparent;cursor:pointer;
+    transition:background .15s,border-color .15s;
+  }
+  .btn-primary{background:var(--blue);color:#fff}
+  .btn-primary:hover{background:var(--blue-ink)}
+  .btn-ghost{background:#fff;color:#25384b;border-color:var(--line)}
+  .btn-ghost:hover{border-color:#b9c6d4;background:#f7f9fc}
+  .spacer{flex:1 1 auto}
+
+  .fit{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:4px}
+  .fit input{
+    flex:1 1 240px;min-width:0;padding:10px 12px;font-size:14px;
+    border:1px solid var(--line);border-radius:8px;background:#fbfcfe;color:var(--ink);
+  }
+  .verdict{margin-top:12px;padding:12px 14px;border-radius:8px;font-size:14.5px;display:none}
+  .verdict.show{display:block}
+  .verdict.ok{background:var(--ok-bg);color:var(--ok);border:1px solid #c5e6d3}
+  .verdict.warn{background:var(--warn-bg);color:var(--warn);border:1px solid #f0d9b5}
+  .verdict.bad{background:var(--danger-bg);color:var(--danger);border:1px solid #f3c9c6}
+  .verdict b{font-weight:700}
+
+  .summary{display:flex;flex-wrap:wrap;gap:10px 22px;font-size:14px;color:var(--muted);margin:2px 0 16px}
+  .summary strong{color:var(--ink);font-weight:700}
+  .pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12.5px;font-weight:600;letter-spacing:.01em}
+  .pill.ok{background:var(--ok-bg);color:var(--ok)}
+  .pill.bad{background:var(--danger-bg);color:var(--danger)}
+  .pill.warn{background:var(--warn-bg);color:var(--warn)}
+
+  .tablewrap{overflow-x:auto;max-width:100%;border:1px solid var(--line);border-radius:8px;-webkit-overflow-scrolling:touch}
+  table{border-collapse:collapse;width:100%;min-width:780px;font-size:14px}
+  caption{text-align:left;padding:0 0 10px;color:var(--muted);font-size:13.5px}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line-soft);vertical-align:top}
+  thead th{
+    background:#f7f9fc;font-size:12px;letter-spacing:.06em;text-transform:uppercase;
+    color:#54697f;font-weight:700;border-bottom:1px solid var(--line);white-space:nowrap;
+  }
+  tbody tr:last-child td{border-bottom:none}
+  td.mono,th.mono{font-family:var(--mono);font-size:13px;white-space:nowrap}
+  tr.notesrow td{background:#fffafa;border-bottom:1px solid var(--line-soft);padding-top:2px;padding-bottom:10px;font-size:13px;color:var(--danger)}
+  tr.notesrow td:first-child{box-shadow:inset 3px 0 0 var(--danger)}
+  tr.notesrow .note{display:inline}
+  tr.notesrow .sep{color:#b9c6d4;padding:0 6px}
+  tr.flag td{background:#fffafa}
+  tr.flag td:first-child{box-shadow:inset 3px 0 0 var(--danger)}
+  .note{color:var(--danger);font-size:13px}
+  .note.soft{color:var(--warn)}
+  .empty{padding:26px;text-align:center;color:var(--muted);font-size:14.5px}
+  .errors{margin:14px 0 0;padding:12px 14px;border-radius:8px;background:var(--danger-bg);border:1px solid #f3c9c6;color:var(--danger);font-size:14px}
+  .errors ul{margin:6px 0 0;padding-left:20px}
+  .errors li{margin:2px 0}
+
+  footer{border-top:1px solid var(--line);background:#fff}
+  footer .wrap{padding:18px 20px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between;font-size:13px;color:var(--muted)}
+  footer a{color:var(--muted)}
+
+  @media (max-width:640px){
+    .topbar .wrap{padding:12px 16px}
+    .wrap{padding:0 16px}
+    header.intro{padding:26px 0 6px}
+    .card{padding:16px}
+    main{padding:18px 0 40px;gap:16px}
+  }
+  @media print{
+    body{background:#fff}
+    .topbar a.home,.row,.fit,.privacy,.no-print{display:none!important}
+    .card{border:0;padding:0}
+    .tablewrap{overflow:visible;border:0}
+    table{min-width:0;font-size:11.5px}
+    tr.flag td{background:#fff}
+  }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="wrap">
+    <a class="brand" href="https://m2sp.ca/"><b>M2SP</b><span>Free tools</span></a>
+    <a class="home" href="https://m2sp.ca/tools/">All free tools</a>
+  </div>
+</div>
+
+<div class="wrap">
+  <header class="intro">
+    <h1>Subnet plan checker</h1>
+    <p class="lede">Paste the subnets from your router, firewall or DHCP scopes. This shows the real network and usable ranges, flags duplicates and overlaps with the exact address where they collide, and tells you whether a new subnet fits before you type it in.</p>
+    <p class="privacy"><span class="dot" aria-hidden="true"></span>Runs entirely in your browser. Nothing is uploaded or saved.</p>
+  </header>
+
+  <main>
+    <section class="card" aria-labelledby="input-h">
+      <h2 id="input-h">Your subnet list</h2>
+      <p class="hint">One subnet per line. Add a name after it if you like, and <code>vlan 20</code> for the VLAN. Example: <code>10.0.20.0/24, Guest wifi, vlan 30</code></p>
+      <label for="plan" class="sr-only" style="position:absolute;left:-9999px">Subnet list</label>
+      <textarea id="plan" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="input-h"></textarea>
+      <div class="row no-print">
+        <button type="button" class="btn-primary" id="check">Check plan</button>
+        <button type="button" class="btn-ghost" id="example">Load example</button>
+        <button type="button" class="btn-ghost" id="clear">Clear</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn-ghost" id="csv">Download CSV</button>
+      </div>
+      <div id="errors" class="errors" role="alert" hidden></div>
+    </section>
+
+    <section class="card" aria-labelledby="fit-h">
+      <h2 id="fit-h">Check a new subnet</h2>
+      <p class="hint">Putting in a new VLAN or site? Type the subnet and this says whether it collides with anything above.</p>
+      <div class="fit no-print">
+        <label for="probe" class="sr-only" style="position:absolute;left:-9999px">New subnet to check</label>
+        <input id="probe" type="text" placeholder="10.0.60.0/24" spellcheck="false" autocapitalize="off" autocomplete="off">
+        <button type="button" class="btn-primary" id="fit">Check it</button>
+      </div>
+      <div id="verdict" class="verdict" role="status" aria-live="polite"></div>
+    </section>
+
+    <section class="card" aria-labelledby="res-h">
+      <h2 id="res-h">Result</h2>
+      <div id="summary" class="summary" aria-live="polite"></div>
+      <p class="hint" id="tablehint" style="margin:0 0 10px">Sorted by network address. Rows with a problem are marked on the left, with the reason underneath. On a phone, scroll the table sideways.</p>
+      <div id="tablewrap" class="tablewrap"></div>
+      <p class="hint" style="margin:14px 0 0">A /31 counts as 2 usable addresses and a /32 as 1, per RFC&nbsp;3021. Host counts exclude the network and broadcast address everywhere else.</p>
+    </section>
+  </main>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>&copy; 2026 M2SP &middot; Licensed under Apache 2.0</span>
+    <span><a href="https://m2sp.ca/">m2sp.ca</a> &middot; Remote-only IT support</span>
+  </div>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+
+  var EXAMPLE = [
+    "10.0.0.0/24, Servers, vlan 10",
+    "10.0.10.0/24, Office wired, vlan 20",
+    "10.0.20.0/24, Guest wifi, vlan 30",
+    "10.0.30.0/24, Printers, vlan 40",
+    "10.0.40.0/24, Phones, vlan 50",
+    "10.0.50.0/24, Cameras, vlan 60"
+  ].join("\n");
+
+  var el = {
+    plan: document.getElementById("plan"),
+    check: document.getElementById("check"),
+    example: document.getElementById("example"),
+    clear: document.getElementById("clear"),
+    csv: document.getElementById("csv"),
+    errors: document.getElementById("errors"),
+    probe: document.getElementById("probe"),
+    fit: document.getElementById("fit"),
+    verdict: document.getElementById("verdict"),
+    summary: document.getElementById("summary"),
+    tablewrap: document.getElementById("tablewrap")
+  };
+
+  function ipToInt(text) {
+    var parts = String(text).trim().split(".");
+    if (parts.length !== 4) return null;
+    var n = 0;
+    for (var i = 0; i < 4; i++) {
+      if (!/^\d{1,3}$/.test(parts[i])) return null;
+      var v = Number(parts[i]);
+      if (v > 255) return null;
+      n = n * 256 + v;
+    }
+    return n >>> 0;
+  }
+
+  function intToIp(n) {
+    n = n >>> 0;
+    return [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join(".");
+  }
+
+  function maskFor(prefix) {
+    return prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
+  }
+
+  function scopeOf(network) {
+    var a = (network >>> 24) & 255;
+    var b = (network >>> 16) & 255;
+    if (a === 10) return "Private";
+    if (a === 172 && b >= 16 && b <= 31) return "Private";
+    if (a === 192 && b === 168) return "Private";
+    if (a === 100 && b >= 64 && b <= 127) return "Shared (CGNAT)";
+    if (a === 127) return "Loopback";
+    if (a === 169 && b === 254) return "Link-local";
+    if (a >= 224 && a <= 239) return "Multicast";
+    if (a >= 240) return "Reserved";
+    return "Public";
+  }
+
+  function parseLine(line) {
+    var parts = line.split(",").map(function (p) { return p.trim(); }).filter(Boolean);
+    var head = parts.shift() || "";
+    var bits = head.split(/\s+/).filter(Boolean);
+    var cidr = bits.shift() || "";
+    var label = bits.join(" ");
+    var vlan = "";
+    parts.forEach(function (part) {
+      var m = part.match(/^vlan\s*(\d{1,4})$/i);
+      if (m) { vlan = m[1]; return; }
+      label = label ? label + " " + part : part;
+    });
+
+    var m = cidr.match(/^(\d{1,3}(?:\.\d{1,3}){3})(?:\/(\d{1,2}))?$/);
+    if (!m) return { raw: line, error: "Not a subnet: " + (cidr || "(empty)") };
+    if (m[2] === undefined) return { raw: line, error: "Add a prefix length, for example " + m[1] + "/24" };
+
+    var prefix = Number(m[2]);
+    if (prefix > 32) return { raw: line, error: "Prefix /" + prefix + " is out of range (0-32)" };
+
+    var ip = ipToInt(m[1]);
+    if (ip === null) return { raw: line, error: "Not a valid IPv4 address: " + m[1] };
+
+    var mask = maskFor(prefix);
+    var network = (ip & mask) >>> 0;
+    var broadcast = (network | (~mask >>> 0)) >>> 0;
+    var size = Math.pow(2, 32 - prefix);
+    var usable = prefix === 31 ? 2 : prefix === 32 ? 1 : size - 2;
+
+    return {
+      raw: line,
+      cidr: m[1] + "/" + prefix,
+      ip: ip,
+      prefix: prefix,
+      mask: mask,
+      network: network,
+      broadcast: broadcast,
+      size: size,
+      usable: usable,
+      firstHost: prefix >= 31 ? network : network + 1,
+      lastHost: prefix >= 31 ? broadcast : broadcast - 1,
+      scope: scopeOf(network),
+      label: label,
+      vlan: vlan,
+      hostBitsSet: ip !== network
+    };
+  }
+
+  function parsePlan(text) {
+    var entries = [];
+    var errors = [];
+    text.split(/\r?\n/).forEach(function (line, index) {
+      if (!line.trim()) return;
+      var entry = parseLine(line.trim());
+      if (entry.error) {
+        errors.push("Line " + (index + 1) + ": " + entry.error);
+        return;
+      }
+      entry.index = entries.length + 1;
+      entries.push(entry);
+    });
+    return { entries: entries, errors: errors };
+  }
+
+  function overlapsOf(entries) {
+    var found = [];
+    for (var i = 0; i < entries.length; i++) {
+      for (var j = i + 1; j < entries.length; j++) {
+        var a = entries[i];
+        var b = entries[j];
+        if (a.network <= b.broadcast && b.network <= a.broadcast) {
+          var start = Math.max(a.network, b.network);
+          var end = Math.min(a.broadcast, b.broadcast);
+          var kind = "Overlaps";
+          if (a.network === b.network && a.prefix === b.prefix) kind = "Duplicate of";
+          else if (a.network <= b.network && a.broadcast >= b.broadcast) kind = "Contains";
+          else if (b.network <= a.network && b.broadcast >= a.broadcast) kind = "Sits inside";
+          found.push({
+            a: a.index,
+            b: b.index,
+            kind: kind,
+            start: start,
+            end: end,
+            text: start === end ? intToIp(start) : intToIp(start) + " - " + intToIp(end)
+          });
+        }
+      }
+    }
+    return found;
+  }
+
+  function describeOther(entry) {
+    var name = entry.label || "row " + entry.index;
+    return name + " (" + entry.cidr + ")";
+  }
+
+  function shortName(entry) {
+    return entry.label || "row " + entry.index;
+  }
+
+  function compactRange(start, end) {
+    return start === end ? intToIp(start) : intToIp(start) + "-" + intToIp(end);
+  }
+
+  function notesFor(entry, overlaps) {
+    var notes = [];
+    if (entry.hostBitsSet) {
+      notes.push({ text: "Host bits set. Treated as " + intToIp(entry.network) + "/" + entry.prefix, soft: true });
+    }
+    overlaps.forEach(function (o) {
+      if (o.a !== entry.index && o.b !== entry.index) return;
+      var other = o.a === entry.index ? o.b : o.a;
+      var otherEntry = entry.siblings[other - 1];
+      var kind = o.kind;
+      if (o.b === entry.index) {
+        if (kind === "Contains") kind = "Sits inside";
+        else if (kind === "Sits inside") kind = "Contains";
+      }
+      var verb = kind;
+      notes.push({
+        text: verb + " " + shortName(otherEntry) + ": " + compactRange(o.start, o.end),
+        soft: false
+      });
+    });
+    return notes;
+  }
+
+  function buildTable(entries, overlaps) {
+    var wrap = el.tablewrap;
+    wrap.textContent = "";
+    var hint = document.getElementById("tablehint");
+    if (hint) hint.hidden = entries.length === 0;
+    if (!entries.length) {
+      var empty = document.createElement("div");
+      empty.className = "empty";
+      empty.textContent = "Nothing checked yet. Paste your subnets above and press Check plan.";
+      wrap.appendChild(empty);
+      return;
+    }
+
+    var table = document.createElement("table");
+
+    var thead = document.createElement("thead");
+    var hrow = document.createElement("tr");
+    ["Subnet", "Name", "VLAN", "Network", "Usable range", "Hosts", "Broadcast", "Scope"].forEach(function (h, i) {
+      var th = document.createElement("th");
+      th.textContent = h;
+      if (i === 0 || i === 3 || i === 4 || i === 5 || i === 6) th.className = "mono";
+      hrow.appendChild(th);
+    });
+    thead.appendChild(hrow);
+    table.appendChild(thead);
+
+    var tbody = document.createElement("tbody");
+    entries.forEach(function (entry) {
+      var flagged = overlaps.some(function (o) { return o.a === entry.index || o.b === entry.index; });
+      var tr = document.createElement("tr");
+      if (flagged) tr.className = "flag";
+
+      function cell(text, mono) {
+        var td = document.createElement("td");
+        td.textContent = text;
+        if (mono) td.className = "mono";
+        tr.appendChild(td);
+        return td;
+      }
+
+      cell(entry.cidr, true);
+      cell(entry.label || "\u2014");
+      cell(entry.vlan || "\u2014");
+      cell(intToIp(entry.network), true);
+      cell(entry.usable === 0 ? "none" : intToIp(entry.firstHost) + " - " + intToIp(entry.lastHost), true);
+      cell(String(entry.usable), true);
+      cell(entry.prefix >= 31 ? "\u2014" : intToIp(entry.broadcast), true);
+      cell(entry.scope);
+
+      tbody.appendChild(tr);
+
+      var notes = notesFor(entry, overlaps);
+      if (notes.length) {
+        var ntr = document.createElement("tr");
+        ntr.className = "notesrow";
+        var ntd = document.createElement("td");
+        ntd.colSpan = 8;
+        var shown = notes.slice(0, 6);
+        shown.forEach(function (n, i) {
+          var span = document.createElement("span");
+          span.className = "note" + (n.soft ? " soft" : "");
+          span.textContent = n.text;
+          ntd.appendChild(span);
+          if (i < shown.length - 1) {
+            var sep = document.createElement("span");
+            sep.className = "sep";
+            sep.textContent = "\u00b7";
+            ntd.appendChild(sep);
+          }
+        });
+        if (notes.length > shown.length) {
+          var more = document.createElement("span");
+          more.className = "note soft";
+          more.textContent = "  and " + (notes.length - shown.length) + " more";
+          ntd.appendChild(more);
+        }
+        ntr.appendChild(ntd);
+        tbody.appendChild(ntr);
+      }
+    });
+    table.appendChild(tbody);
+    wrap.appendChild(table);
+  }
+
+  function renderSummary(entries, overlaps) {
+    el.summary.textContent = "";
+    if (!entries.length) return;
+
+    var totalAddresses = entries.reduce(function (sum, e) { return sum + e.size; }, 0);
+    var flaggedRows = {};
+    overlaps.forEach(function (o) { flaggedRows[o.a] = true; flaggedRows[o.b] = true; });
+
+    function item(label, value) {
+      var span = document.createElement("span");
+      span.appendChild(document.createTextNode(label + " "));
+      var strong = document.createElement("strong");
+      strong.textContent = value;
+      span.appendChild(strong);
+      el.summary.appendChild(span);
+    }
+
+    item("Subnets:", String(entries.length));
+    item("Addresses:", totalAddresses.toLocaleString());
+
+    var badge = document.createElement("span");
+    if (!overlaps.length) {
+      badge.className = "pill ok";
+      badge.textContent = "No overlaps";
+    } else {
+      badge.className = "pill bad";
+      badge.textContent = overlaps.length + (overlaps.length === 1 ? " overlap" : " overlaps") +
+        " in " + Object.keys(flaggedRows).length + " rows";
+    }
+    el.summary.appendChild(badge);
+
+    if (overlaps.length) {
+      var note = document.createElement("span");
+      note.textContent = "Address total counts overlapping space more than once.";
+      el.summary.appendChild(note);
+    }
+  }
+
+  function renderErrors(errors) {
+    if (!errors.length) {
+      el.errors.hidden = true;
+      el.errors.textContent = "";
+      return;
+    }
+    el.errors.textContent = "";
+    var p = document.createElement("strong");
+    p.textContent = errors.length === 1 ? "One line could not be read:" : errors.length + " lines could not be read:";
+    el.errors.appendChild(p);
+    var ul = document.createElement("ul");
+    errors.forEach(function (message) {
+      var li = document.createElement("li");
+      li.textContent = message;
+      ul.appendChild(li);
+    });
+    el.errors.appendChild(ul);
+    el.errors.hidden = false;
+  }
+
+  var state = { entries: [], overlaps: [], errors: [] };
+
+  function run() {
+    var parsed = parsePlan(el.plan.value);
+    parsed.entries.forEach(function (entry) { entry.siblings = parsed.entries; });
+    var overlaps = overlapsOf(parsed.entries);
+    state = { entries: parsed.entries, overlaps: overlaps, errors: parsed.errors };
+
+    renderErrors(parsed.errors);
+    renderSummary(parsed.entries, overlaps);
+    buildTable(parsed.entries, overlaps);
+    return state;
+  }
+
+  function checkFit() {
+    var raw = el.probe.value.trim();
+    el.verdict.className = "verdict";
+    el.verdict.textContent = "";
+    if (!raw) return;
+
+    var entry = parseLine(raw);
+    if (entry.error) {
+      el.verdict.className = "verdict show bad";
+      el.verdict.textContent = entry.error;
+      return;
+    }
+
+    entry.siblings = state.entries;
+    var hits = state.entries.filter(function (other) {
+      return entry.network <= other.broadcast && other.network <= entry.broadcast;
+    });
+
+    if (!hits.length) {
+      var inside = state.entries.filter(function (other) {
+        return other.prefix < entry.prefix && other.network <= entry.network && other.broadcast >= entry.broadcast;
+      });
+      el.verdict.className = "verdict show ok";
+      var text = document.createElement("span");
+      text.appendChild(document.createTextNode(entry.cidr + " is free. No overlap with the " + state.entries.length + " subnet" + (state.entries.length === 1 ? "" : "s") + " above"));
+      if (inside.length) {
+        text.appendChild(document.createTextNode(", and it sits inside " + inside.map(describeOther).join(", ")));
+      } else if (state.entries.length) {
+        text.appendChild(document.createTextNode(". It is not inside any of them either"));
+      }
+      text.appendChild(document.createTextNode(". Usable range " + intToIp(entry.firstHost) + " - " + intToIp(entry.lastHost) + ", " + entry.usable + " hosts."));
+      el.verdict.appendChild(text);
+      return;
+    }
+
+    el.verdict.className = "verdict show bad";
+    var strong = document.createElement("b");
+    strong.textContent = entry.cidr + " collides with " + hits.length + " subnet" + (hits.length === 1 ? "" : "s") + ": ";
+    el.verdict.appendChild(strong);
+    el.verdict.appendChild(document.createTextNode(hits.map(function (other) {
+      var start = Math.max(entry.network, other.network);
+      var end = Math.min(entry.broadcast, other.broadcast);
+      var range = start === end ? intToIp(start) : intToIp(start) + " - " + intToIp(end);
+      return describeOther(other) + " by " + range;
+    }).join("; ") + "."));
+  }
+
+  function toCsv() {
+    var rows = [["Subnet", "Name", "VLAN", "Network", "Usable first", "Usable last", "Hosts", "Broadcast", "Scope", "Notes"]];
+    state.entries.forEach(function (entry) {
+      var notes = notesFor(entry, state.overlaps).map(function (n) { return n.text; }).join("; ");
+      rows.push([
+        entry.cidr,
+        entry.label,
+        entry.vlan,
+        intToIp(entry.network),
+        entry.usable === 0 ? "" : intToIp(entry.firstHost),
+        entry.usable === 0 ? "" : intToIp(entry.lastHost),
+        String(entry.usable),
+        entry.prefix >= 31 ? "" : intToIp(entry.broadcast),
+        entry.scope,
+        notes
+      ]);
+    });
+    return rows.map(function (row) {
+      return row.map(function (value) {
+        var text = String(value == null ? "" : value);
+        return /[",\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+      }).join(",");
+    }).join("\r\n") + "\r\n";
+  }
+
+  el.check.addEventListener("click", function () {
+    run();
+    el.summary.scrollIntoView({ block: "nearest" });
+  });
+
+  el.example.addEventListener("click", function () {
+    el.plan.value = EXAMPLE;
+    run();
+  });
+
+  el.clear.addEventListener("click", function () {
+    el.plan.value = "";
+    el.probe.value = "";
+    el.verdict.className = "verdict";
+    el.verdict.textContent = "";
+    run();
+  });
+
+  el.fit.addEventListener("click", checkFit);
+  el.probe.addEventListener("keydown", function (event) {
+    if (event.key === "Enter") { event.preventDefault(); checkFit(); }
+  });
+
+  el.csv.addEventListener("click", function () {
+    if (!state.entries.length) return;
+    var blob = new Blob([toCsv()], { type: "text/csv;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement("a");
+    link.href = url;
+    link.download = "subnet-plan.csv";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  });
+
+  // Expose the pure functions for the test suite.
+  window.subnetplan = {
+    parseLine: parseLine,
+    parsePlan: parsePlan,
+    overlapsOf: overlapsOf,
+    intToIp: intToIp,
+    ipToInt: ipToInt,
+    toCsv: toCsv,
+    getState: function () { return state; }
+  };
+
+  el.plan.value = EXAMPLE;
+  run();
+})();
+</script>
+</body>
+</html>
