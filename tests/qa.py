@@ -123,8 +123,12 @@ with sync_playwright() as p:
         v = page.inner_text("#verdict")
         check("10.0.70.0/23 is free" in v and "510 hosts" in v, f"{label}: /23 host count", v)
 
-        # CSV download
+        # a verdict must not survive a change to the plan
         tap(page, "#example", real)
+        check(page.inner_text("#verdict").strip() == "", f"{label}: verdict cleared when the plan changes",
+              page.inner_text("#verdict"))
+
+        # CSV download
         with page.expect_download() as dl:
             tap(page, "#csv", real)
         data = list(csv.reader(io.StringIO(Path(dl.value.path()).read_text())))
