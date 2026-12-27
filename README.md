@@ -2,7 +2,7 @@
 
 A small free tool for small-business IT: paste the subnets from a router, firewall or DHCP scope list and see the real network and usable ranges, duplicates, and overlaps with the exact addresses where they collide. It also checks a proposed new subnet before you type it into the device.
 
-**Live: https://dados924.github.io/subnetplan/**
+**Live: https://m2sp-ca.github.io/subnetplan/**
 
 No account, no build step, no network calls. One HTML file that runs entirely in the browser.
 
